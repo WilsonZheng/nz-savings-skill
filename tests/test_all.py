@@ -297,6 +297,24 @@ class TestRound2Fixes(unittest.TestCase):
         p3 = parse_prices("$20 off $100 spend")
         self.assertIsNone(p3["price_nzd"])
 
+        p4 = parse_prices("50% off when you spend $100 item $5")
+        self.assertEqual(p4["price_nzd"], 5.0)
+        self.assertEqual(p4["discount_pct"], 50.0)
+
+    def test_existing_home_dir_permissions_not_modified(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            existing_home = Path(tmp) / "existing_home"
+            existing_home.mkdir(mode=0o755)
+            os.chmod(existing_home, 0o755)
+
+            store = HistoryStore(home_dir=existing_home)
+            store.watch_add("milk", ["milk"])
+            fetcher = PoliteFetcher(home_dir=existing_home)
+            fetcher._ensure_dirs()
+
+            self.assertEqual(existing_home.stat().st_mode & 0o777, 0o755)
+            self.assertEqual(fetcher.cache_dir.stat().st_mode & 0o777, 0o700)
+
     def test_no_price_or_discount_capped_at_35(self) -> None:
         d = Deal(
             title="Some vague discussion post",

@@ -29,7 +29,8 @@ MBIE_ATTRIBUTION = (
     "(CC BY 4.0: https://creativecommons.org/licenses/by/4.0/, "
     "Source: https://www.mbie.govt.nz/building-and-energy/energy-and-natural-resources/"
     "energy-statistics-and-modelling/energy-statistics/weekly-fuel-price-monitoring/; "
-    "weekly national average prices, may lag current pump prices)"
+    "weekly national average prices, may lag current pump prices; "
+    "4-week change calculated by this tool)"
 )
 
 _IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg")

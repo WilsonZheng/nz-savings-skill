@@ -22,9 +22,14 @@ class HistoryStore:
         self.db_path = self.home_dir / "observations.db"
         self.watchlist_path = self.home_dir / "watchlist.json"
 
-    def _ensure_db(self) -> sqlite3.Connection:
+    def _ensure_home_dir(self) -> None:
+        existed = self.home_dir.exists()
         self.home_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(self.home_dir, 0o700)
+        if not existed:
+            os.chmod(self.home_dir, 0o700)
+
+    def _ensure_db(self) -> sqlite3.Connection:
+        self._ensure_home_dir()
         conn = sqlite3.connect(self.db_path)
         conn.execute(
             """
@@ -124,8 +129,7 @@ class HistoryStore:
             return []
 
     def _save_watchlist(self, items: list[dict[str, Any]]) -> None:
-        self.home_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(self.home_dir, 0o700)
+        self._ensure_home_dir()
         self.watchlist_path.write_text(
             json.dumps({"items": items}, indent=2),
             encoding="utf-8",

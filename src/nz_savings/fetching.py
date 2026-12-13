@@ -58,10 +58,11 @@ class PoliteFetcher:
         self._robots_cache: dict[str, urllib.robotparser.RobotFileParser] = {}
 
     def _ensure_dirs(self) -> None:
-        self.home_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(self.home_dir, 0o700)
-        self.cache_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(self.cache_dir, 0o700)
+        for path in (self.home_dir, self.cache_dir):
+            existed = path.exists()
+            path.mkdir(parents=True, exist_ok=True, mode=0o700)
+            if not existed:
+                os.chmod(path, 0o700)
 
     def _load_state(self) -> dict:
         if not self.state_path.exists():

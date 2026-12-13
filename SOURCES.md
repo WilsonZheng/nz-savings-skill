@@ -5,10 +5,10 @@
 | Source | Type | Method | License / Terms | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | Cheapies.nz (`deals`, `groceries`, `automotive`, `health-beauty`, `fuel`) | RSS Feed | Personal, non-commercial automation via `PoliteFetcher` (6h cache, max 12/day) | Personal, non-commercial use ([Terms](https://www.cheapies.nz/wiki/help:terms)) | Active |
-| MBIE Weekly Fuel Price Monitoring | Open Data CSV | Manual browser download + local `parse_mbie_csv` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([Source](https://www.mbie.govt.nz/building-and-energy/energy-and-natural-resources/energy-statistics-and-modelling/energy-statistics/weekly-fuel-price-monitoring/); weekly national average prices, may lag current pump prices) | Active (Manual) |
+| MBIE Weekly Fuel Price Monitoring | Open Data CSV | Manual browser download + local `parse_mbie_csv` | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([Source](https://www.mbie.govt.nz/building-and-energy/energy-and-natural-resources/energy-statistics-and-modelling/energy-statistics/weekly-fuel-price-monitoring/); weekly national average prices, may lag current pump prices; 4-week change calculated by this tool) | Active (Manual) |
 | PriceSpy / PriceMe / PB Tech / JB Hi-Fi / Noel Leeming / Mighty Ape | Retail & Comparison | Manual browser check only | Terms unverified, disabled by default, manual workflow only (条款未核实，默认关闭，只走手动流程) | Manual Only |
-| Powerswitch / Broadband Compare | Utilities Comparison | Manual browser check on demand | ToS | Manual Only |
-| First Table / Bookme / Flight Leads | Dining & Travel | Manual browser check only | ToS | Manual Only |
+| Powerswitch / Broadband Compare | Utilities Comparison | Manual browser check on demand | Terms unverified, disabled by default, manual workflow only (条款未核实，默认关闭，只走手动流程) | Manual Only |
+| First Table / Bookme / Flight Leads | Dining & Travel | Manual browser check only | Terms unverified, disabled by default, manual workflow only (条款未核实，默认关闭，只走手动流程) | Manual Only |
 | Grocer App / Gaspy App | Mobile / App Data | Manual app check only | Terms unverified, disabled by default, manual workflow only (条款未核实，默认关闭，只走手动流程) | Disabled by Default |
 | Skyscanner / Amazon Bulk Scraping / Cashrewards / Paid APIs | Aggregators & Paid APIs | **Prohibited** | ToS / Cost / Access | Explicitly Excluded |
 
