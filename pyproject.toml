@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nz-savings-skill"
+version = "0.1.0"
+description = "Free, compliance-first New Zealand deal radar and savings toolkit"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.9"
+authors = [
+  {name = "WilsonZheng", email = "13935413+WilsonZheng@users.noreply.github.com"}
+]
+dependencies = []
+
+[project.scripts]
+nz-savings = "nz_savings.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

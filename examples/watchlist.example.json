@@ -1,0 +1,16 @@
+{
+  "items": [
+    {
+      "name": "Whittaker's Chocolate 250g",
+      "keywords": ["whittaker", "chocolate"],
+      "category": "groceries",
+      "target_price_nzd": 5.0
+    },
+    {
+      "name": "Merino Base Layer",
+      "keywords": ["merino", "icebreaker"],
+      "category": "fashion",
+      "target_price_nzd": 80.0
+    }
+  ]
+}
