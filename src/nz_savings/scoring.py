@@ -146,6 +146,12 @@ def score_deal(deal: Deal, is_evergreen: bool = False) -> Deal:
         score -= 25.0
         reasons.append("evergreen (same price >=14d in 30d): -25")
 
+    # Eligibility gate: no verifiable price or discount cannot pass min_score=45 on votes alone
+    if deal.price_nzd is None and deal.discount_pct is None:
+        if score > 35.0:
+            score = 35.0
+        reasons.append("no verifiable price or discount (capped at 35)")
+
     deal.score = round(max(0.0, min(100.0, score)), 1)
     deal.score_reasons = reasons
     return deal

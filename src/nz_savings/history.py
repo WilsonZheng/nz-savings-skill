@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -22,7 +23,8 @@ class HistoryStore:
         self.watchlist_path = self.home_dir / "watchlist.json"
 
     def _ensure_db(self) -> sqlite3.Connection:
-        self.home_dir.mkdir(parents=True, exist_ok=True)
+        self.home_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.home_dir, 0o700)
         conn = sqlite3.connect(self.db_path)
         conn.execute(
             """
@@ -122,7 +124,8 @@ class HistoryStore:
             return []
 
     def _save_watchlist(self, items: list[dict[str, Any]]) -> None:
-        self.home_dir.mkdir(parents=True, exist_ok=True)
+        self.home_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.home_dir, 0o700)
         self.watchlist_path.write_text(
             json.dumps({"items": items}, indent=2),
             encoding="utf-8",

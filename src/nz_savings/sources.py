@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Optional
+from urllib.parse import urlparse
 
 from nz_savings.fetching import PoliteFetcher
 from nz_savings.models import Deal
@@ -23,7 +24,42 @@ CHEAPIES_FEEDS: dict[str, str] = {
     "fuel": "https://www.cheapies.nz/tag/fuel/feed",
 }
 
-MBIE_ATTRIBUTION = "Ministry of Business, Innovation and Employment (MBIE) — Weekly Fuel Price Monitoring (CC BY 4.0 NZ)"
+MBIE_ATTRIBUTION = (
+    "Ministry of Business, Innovation and Employment (MBIE) — Weekly Fuel Price Monitoring "
+    "(CC BY 4.0: https://creativecommons.org/licenses/by/4.0/, "
+    "Source: https://www.mbie.govt.nz/building-and-energy/energy-and-natural-resources/"
+    "energy-statistics-and-modelling/energy-statistics/weekly-fuel-price-monitoring/; "
+    "weekly national average prices, may lag current pump prices)"
+)
+
+_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg")
+
+
+def _sanitize_cheapies_deal_url(raw_url: Optional[str]) -> Optional[str]:
+    if not raw_url or not raw_url.strip():
+        return None
+    url = raw_url.strip()
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme in ("http", "https") and host in ("cheapies.nz", "www.cheapies.nz"):
+        if parsed.path.startswith("/node/"):
+            return url
+    return None
+
+
+def _sanitize_merchant_url(raw_url: Optional[str]) -> Optional[str]:
+    if not raw_url or not raw_url.strip():
+        return None
+    url = raw_url.strip()
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in ("http", "https") or not host:
+        return None
+    if host in ("cheapies.nz", "www.cheapies.nz", "files.cheapies.nz"):
+        return None
+    if parsed.path.lower().endswith(_IMAGE_EXTS):
+        return None
+    return url
 
 _EXPIRED_TITLE_RE = re.compile(r"\[(?:expired|oos|out\s+of\s+stock)\]", re.IGNORECASE)
 
@@ -62,8 +98,8 @@ def _safe_int(val: Optional[str]) -> Optional[int]:
 def parse_cheapies_rss(xml_text: str, source_name: str = "cheapies:deals") -> list[Deal]:
     """Parse Cheapies.nz RSS XML into Deal objects.
 
-    Note: ozb:meta `url` (image) and `link` (/goto/ redirect) are intentionally ignored;
-    merchant_url is always kept as None.
+    deal_url only keeps cheapies.nz/node/... URLs (/goto/ or other links become None).
+    merchant_url is extracted from ozb:meta url only when it is an external http(s) non-image URL.
     """
     root = ET.fromstring(xml_text)
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -71,7 +107,8 @@ def parse_cheapies_rss(xml_text: str, source_name: str = "cheapies:deals") -> li
 
     for item in root.findall(".//item"):
         title = (item.findtext("title") or "").strip()
-        deal_url = (item.findtext("link") or "").strip() or None
+        deal_url = _sanitize_cheapies_deal_url(item.findtext("link"))
+        merchant_url: Optional[str] = None
         pub_raw = item.findtext("pubDate")
         published_at = _to_iso_utc(pub_raw)
         desc = (item.findtext("description") or "").strip()
@@ -87,6 +124,8 @@ def parse_cheapies_rss(xml_text: str, source_name: str = "cheapies:deals") -> li
                 attrib = child.attrib
                 votes_pos = _safe_int(attrib.get("votes-pos"))
                 votes_neg = _safe_int(attrib.get("votes-neg"))
+                if "url" in attrib and merchant_url is None:
+                    merchant_url = _sanitize_merchant_url(attrib.get("url"))
                 if "expiry" in attrib:
                     expires_at = _to_iso_utc(attrib.get("expiry"))
                 if "expired" in attrib:
@@ -103,7 +142,7 @@ def parse_cheapies_rss(xml_text: str, source_name: str = "cheapies:deals") -> li
                 title=title,
                 source=source_name,
                 deal_url=deal_url,
-                merchant_url=None,
+                merchant_url=merchant_url,
                 merchant=None,
                 category=None,
                 price_nzd=prices["price_nzd"],

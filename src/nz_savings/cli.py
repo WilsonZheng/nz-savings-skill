@@ -33,8 +33,18 @@ def _cmd_deals(args: argparse.Namespace) -> int:
         fetcher = PoliteFetcher()
         deals = fetch_cheapies_feed(feed=args.feed, fetcher=fetcher)
 
+    store = HistoryStore()
     for d in deals:
-        score_deal(d)
+        item_key = (d.deal_url or d.title).strip().lower()
+        if d.price_nzd is not None:
+            store.record_observation(
+                item_key=item_key,
+                title=d.title,
+                price_nzd=d.price_nzd,
+                source=d.source,
+            )
+        evergreen = store.is_evergreen(item_key)
+        score_deal(d, is_evergreen=evergreen)
     ranked = rank(deals, min_score=args.min_score)[: args.limit]
 
     if args.json:
@@ -146,7 +156,15 @@ def build_digest(
             if dedup_key in seen_keys:
                 continue
             seen_keys.add(dedup_key)
-            score_deal(d)
+            if d.price_nzd is not None:
+                active_store.record_observation(
+                    item_key=dedup_key,
+                    title=d.title,
+                    price_nzd=d.price_nzd,
+                    source=d.source,
+                )
+            evergreen = active_store.is_evergreen(dedup_key)
+            score_deal(d, is_evergreen=evergreen)
             merged.append(d)
 
     ranked = rank(merged, min_score=min_score)[:limit]

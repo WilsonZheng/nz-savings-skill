@@ -74,8 +74,10 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 
 ## 免责声明
 
-仅供个人参考。商品价格与库存变化迅速，下单前请务必以商家页面为准。
+本工具只支持个人非商业使用。商品价格与库存变化迅速，下单前请务必以商家页面为准。
 
 ## 开源协议
 
 [MIT](LICENSE) © 2026 WilsonZheng
+
+MIT 许可证只管代码，数据版权归各个来源，本项目不分发数据。

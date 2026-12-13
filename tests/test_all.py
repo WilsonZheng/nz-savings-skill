@@ -208,7 +208,7 @@ class TestSourcesAndHistory(OfflineTestCase):
         )
         res = parse_mbie_csv(csv_text)
         self.assertEqual(res["week_ending"], "2026-12-13")
-        self.assertIn("CC BY 4.0 NZ", res["attribution"])
+        self.assertIn("CC BY 4.0", res["attribution"])
         self.assertEqual(res["fuels"][0]["price_nzd_per_l"], 2.55)
         self.assertEqual(res["fuels"][0]["change_4w_nzd"], -0.1)
 
@@ -260,6 +260,111 @@ class TestSourcesAndHistory(OfflineTestCase):
         self.assertEqual(rc, 0)
         data = json.loads(buf.getvalue())
         self.assertEqual(data["unit_price_nzd"], 1.0)
+
+
+class TestRound2Fixes(unittest.TestCase):
+    def test_goto_link_and_ozb_meta_url_sanitization(self) -> None:
+        xml = """<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0" xmlns:ozb="https://www.ozbargain.com.au">
+          <channel>
+            <item>
+              <title>Goto Link + Image Meta</title>
+              <link>https://www.cheapies.nz/goto/12345</link>
+              <ozb:meta url="https://files.cheapies.nz/deals/abc.png" votes-pos="5" votes-neg="0" />
+            </item>
+            <item>
+              <title>Node Link + External Merchant</title>
+              <link>https://www.cheapies.nz/node/99999</link>
+              <ozb:meta url="https://www.pbtech.co.nz/product/123" votes-pos="5" votes-neg="0" />
+            </item>
+          </channel>
+        </rss>"""
+        deals = parse_cheapies_rss(xml)
+        self.assertEqual(len(deals), 2)
+        self.assertIsNone(deals[0].deal_url)
+        self.assertIsNone(deals[0].merchant_url)
+        self.assertEqual(deals[1].deal_url, "https://www.cheapies.nz/node/99999")
+        self.assertEqual(deals[1].merchant_url, "https://www.pbtech.co.nz/product/123")
+
+    def test_pricing_counterexamples(self) -> None:
+        p1 = parse_prices("50% off when you spend $100")
+        self.assertIsNone(p1["price_nzd"])
+        self.assertEqual(p1["discount_pct"], 50.0)
+
+        p2 = parse_prices("Save $150 cashback on $999 laptop")
+        self.assertEqual(p2["price_nzd"], 999.0)
+
+        p3 = parse_prices("$20 off $100 spend")
+        self.assertIsNone(p3["price_nzd"])
+
+    def test_no_price_or_discount_capped_at_35(self) -> None:
+        d = Deal(
+            title="Some vague discussion post",
+            source="cheapies:deals",
+            votes_pos=100,
+            votes_neg=0,
+        )
+        score_deal(d)
+        self.assertLessEqual(d.score or 0.0, 35.0)
+        self.assertEqual(rank([d], min_score=45.0), [])
+
+    def test_digest_records_history_and_applies_evergreen(self) -> None:
+        from datetime import datetime, timedelta, timezone
+
+        xml = """<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0" xmlns:ozb="https://www.ozbargain.com.au">
+          <channel>
+            <item>
+              <title>Evergreen Widget $19.99 (Was $40)</title>
+              <link>https://www.cheapies.nz/node/777</link>
+              <ozb:meta votes-pos="10" votes-neg="0" />
+            </item>
+          </channel>
+        </rss>"""
+
+        def fake_fetch(feed: str, fetcher=None):
+            if feed == "deals":
+                return parse_cheapies_rss(xml, source_name="cheapies:deals")
+            return []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = HistoryStore(home_dir=Path(tmp))
+            now = datetime.now(timezone.utc)
+            for i in range(14):
+                store.record_observation(
+                    item_key="https://www.cheapies.nz/node/777",
+                    title="Evergreen Widget $19.99 (Was $40)",
+                    price_nzd=19.99,
+                    source="cheapies:deals",
+                    observed_at=(now - timedelta(days=i)).isoformat(),
+                )
+            with patch("nz_savings.cli.fetch_cheapies_feed", side_effect=fake_fetch):
+                res = build_digest(store=store, min_score=0.0)
+            self.assertEqual(len(res["top_deals"]), 1)
+            reasons = " ".join(res["top_deals"][0].score_reasons)
+            self.assertIn("evergreen", reasons)
+
+    def test_robots_txt_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fetcher = PoliteFetcher(home_dir=Path(tmp))
+            with patch("urllib.request.urlopen", side_effect=OSError("network down")):
+                with self.assertRaises(FetchError):
+                    fetcher.fetch("https://www.cheapies.nz/deals/feed", source="cheapies:deals")
+
+    def test_home_dir_permissions_0700(self) -> None:
+        import os
+        import stat
+
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "nz_home"
+            store = HistoryStore(home_dir=target)
+            store.record_observation("k1", "Item", 10.0, "test")
+            fetcher = PoliteFetcher(home_dir=target)
+            fetcher._ensure_dirs()
+            mode_home = stat.S_IMODE(os.stat(target).st_mode)
+            mode_cache = stat.S_IMODE(os.stat(target / "cache").st_mode)
+            self.assertEqual(mode_home, 0o700)
+            self.assertEqual(mode_cache, 0o700)
 
 
 if __name__ == "__main__":

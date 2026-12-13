@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -57,7 +58,10 @@ class PoliteFetcher:
         self._robots_cache: dict[str, urllib.robotparser.RobotFileParser] = {}
 
     def _ensure_dirs(self) -> None:
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.home_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.home_dir, 0o700)
+        self.cache_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.cache_dir, 0o700)
 
     def _load_state(self) -> dict:
         if not self.state_path.exists():
@@ -116,11 +120,15 @@ class PoliteFetcher:
             req = urllib.request.Request(robots_url, headers={"User-Agent": USER_AGENT})
             try:
                 with urllib.request.urlopen(req, timeout=10) as resp:
+                    status = getattr(resp, "status", 200)
+                    if status != 200:
+                        sys.stderr.write(f"[warning] robots.txt returned HTTP {status} for {origin}; failing closed\n")
+                        return False
                     lines = resp.read().decode("utf-8", errors="replace").splitlines()
                 rp.parse(lines)
-            except Exception:
-                # If robots.txt is unreachable, fail open only for standard feeds; store empty parser
-                rp.parse([])
+            except Exception as exc:
+                sys.stderr.write(f"[warning] failed to fetch robots.txt for {origin} ({exc}); failing closed\n")
+                return False
             self._robots_cache[origin] = rp
         return rp.can_fetch(USER_AGENT, parsed.geturl())
 

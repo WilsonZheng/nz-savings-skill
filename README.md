@@ -75,8 +75,10 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 
 ## Disclaimer
 
-For personal informational use only. Prices and availability change rapidly; always verify on the merchant's site before purchasing.
+For personal, non-commercial use only. Prices and availability change rapidly; always verify on the merchant's site before purchasing.
 
 ## License
 
 [MIT](LICENSE) © 2026 WilsonZheng
+
+The MIT license applies only to the code; data copyrights belong to their respective sources, and this project does not distribute data.

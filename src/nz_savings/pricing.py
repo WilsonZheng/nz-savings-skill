@@ -26,7 +26,13 @@ _BOGO_RE = re.compile(r"\b(?:buy\s+\d+\s+)?get\s+(?:one|\d+)\s+free\b", re.IGNOR
 
 # Threshold / shipping-condition patterns that should NOT be treated as item price
 _THRESHOLD_RE = re.compile(
-    r"\$\s*\d+(?:,\d{3})*(?:\.\d{1,2})?\s*(?:C&C|order|orders|spend|min(?:imum)?\s*spend|\+\s*order)",
+    r"(?:\$\s*\d+(?:,\d{3})*(?:\.\d{1,2})?\s*(?:C&C|order|orders|spend|min(?:imum)?\s*spend|\+\s*order))"
+    r"|(?:(?:min(?:imum)?\s*spend|spend|orders?\s*(?:over|above)|over)\s*(?:NZ)?\$\s*\d+(?:,\d{3})*(?:\.\d{1,2})?)",
+    re.IGNORECASE,
+)
+_DISCOUNT_AMOUNT_RE = re.compile(
+    r"(?:(?:save|get|up\s+to)\s+(?:NZ)?\$\s*\d+(?:,\d{3})*(?:\.\d{1,2})?(?:\s*(?:off|cashback|back|discount|voucher|credit|bonus))?)"
+    r"|(?:(?:NZ)?\$\s*\d+(?:,\d{3})*(?:\.\d{1,2})?\s*(?:off|cashback|back|discount|voucher|credit|bonus))",
     re.IGNORECASE,
 )
 _GENERIC_PRICE_RE = re.compile(r"(?:NZ)?\$\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)", re.IGNORECASE)
@@ -78,6 +84,7 @@ def parse_prices(title: str) -> dict[str, Optional[float]]:
         cleaned = _WAS_RE.sub(" ", cleaned)
         cleaned = _SHIPPING_COST_RE.sub(" ", cleaned)
         cleaned = _THRESHOLD_RE.sub(" ", cleaned)
+        cleaned = _DISCOUNT_AMOUNT_RE.sub(" ", cleaned)
 
         nz_m = _NZD_APPROX_RE.search(cleaned)
         if nz_m:
