@@ -4,14 +4,25 @@
 
 | Source | Type | Method | License / Terms | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| Cheapies.nz (`deals`, `groceries`, `automotive`, `health-beauty`, `fuel`) | RSS Feed | `PoliteFetcher` (6h cache, 12/day) | Public RSS | Active |
-| MBIE Weekly Fuel Price Monitoring | Open Data CSV | Manual download + `parse_mbie_csv` | CC BY 4.0 NZ | Active (Manual) |
-| Grocer / Gaspy / PriceSpy | Retail/Aggregator | **Prohibited** | Anti-scraping / ToS | Excluded |
+| Cheapies.nz (`deals`, `groceries`, `automotive`, `health-beauty`, `fuel`) | RSS Feed | Personal, non-commercial automation via `PoliteFetcher` (6h cache, max 12/day) | Public RSS | Active |
+| MBIE Weekly Fuel Price Monitoring | Open Data CSV | Manual browser download + local `parse_mbie_csv` | CC BY 4.0 NZ | Active (Manual) |
+| PriceSpy / PriceMe / PB Tech / JB Hi-Fi / Noel Leeming / Mighty Ape | Retail & Comparison | Manual browser check only | ToS / Anti-scraping | Manual Only |
+| Powerswitch / Broadband Compare | Utilities Comparison | Manual browser check on demand | ToS | Manual Only |
+| First Table / Bookme / Flight Leads | Dining & Travel | Manual browser check only | ToS | Manual Only |
+| Grocer App / Gaspy App | Mobile / App Data | Manual app check only | Anti-scraping / ToS | Disabled by Default |
+| Skyscanner / Amazon Bulk Scraping / Cashrewards / Paid APIs | Aggregators & Paid APIs | **Prohibited** | ToS / Cost / Access | Explicitly Excluded |
 
 ## Kill Criteria
 
-A source is immediately disabled (circuit-broken) if:
-- HTTP `403` or `429` is returned.
-- Response contains CAPTCHA, Turnstile, or `"Pardon Our Interruption"`.
-- `robots.txt` disallows the user agent.
-- Daily request count reaches 12 for that source.
+A source is immediately disabled (circuit-broken) or removed if any of the following occur:
+
+1. **Terms & Legal Notice**:
+   - The provider updates its Terms of Service to prohibit automated access or data reuse.
+   - A takedown or cease-and-desist request is received -> **delete the offending integration code the same day**.
+2. **Access & Anti-Bot Signals**:
+   - HTTP `403` or `429` is returned.
+   - Response contains CAPTCHA, Turnstile, `"Pardon Our Interruption"`, or a login wall.
+   - `robots.txt` disallows the user agent.
+   - Daily request count reaches 12 for that source.
+3. **Data Quality**:
+   - Spot-check error rate (e.g., mismatched prices, broken parsing, stale/corrupted fields) exceeds acceptable thresholds -> disable the source until verified.

@@ -20,7 +20,7 @@ CHEAPIES_FEEDS: dict[str, str] = {
     "groceries": "https://www.cheapies.nz/cat/groceries/feed",
     "automotive": "https://www.cheapies.nz/cat/automotive/feed",
     "health-beauty": "https://www.cheapies.nz/cat/health-beauty/feed",
-    "fuel": "https://www.cheapies.nz/cat/fuel/feed",
+    "fuel": "https://www.cheapies.nz/tag/fuel/feed",
 }
 
 MBIE_ATTRIBUTION = "Ministry of Business, Innovation and Employment (MBIE) — Weekly Fuel Price Monitoring (CC BY 4.0 NZ)"
