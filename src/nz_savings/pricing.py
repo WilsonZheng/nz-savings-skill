@@ -31,11 +31,18 @@ _THRESHOLD_RE = re.compile(
     re.IGNORECASE,
 )
 _DISCOUNT_AMOUNT_RE = re.compile(
-    r"(?:(?:save|get|up\s+to)\s+(?:NZ)?\$\s*\d+(?:,\d{3})*(?:\.\d{1,2})?(?:\s*(?:off|cashback|back|discount|voucher|credit|bonus))?)"
+    r"(?:\b(?:save|get|up\s+to)\s+(?:NZ)?\$\s*\d+(?:,\d{3})*(?:\.\d{1,2})?(?:\s*(?:off|cashback|back|discount|voucher|credit|bonus))?)"
     r"|(?:(?:NZ)?\$\s*\d+(?:,\d{3})*(?:\.\d{1,2})?\s*(?:off|cashback|back|discount|voucher|credit|bonus))",
     re.IGNORECASE,
 )
 _GENERIC_PRICE_RE = re.compile(r"(?:NZ)?\$\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)", re.IGNORECASE)
+_GIFT_BONUS_RE = re.compile(
+    r"(?:\+|\bwith|\binclud(?:es?|ing)|\bget|\breceive|\bfree|\bbonus)\s+"
+    r"(?:an?\s+)?(?:NZ)?\$\s*\d+(?:,\d{3})*(?:\.\d{1,2})?"
+    r"\s+(?:[\w-]+\s+){0,3}?(?:gift(?:\s+(?:card|voucher))?|bonus)\b"
+    r"|\b(?:bonus|cashback)\s+(?:NZ)?\$\s*\d+(?:,\d{3})*(?:\.\d{1,2})?",
+    re.IGNORECASE,
+)
 
 
 def parse_prices(title: str) -> dict[str, Optional[float]]:
@@ -79,8 +86,9 @@ def parse_prices(title: str) -> dict[str, Optional[float]]:
     if _FREE_PREFIX_RE.search(title) and not _BOGO_RE.search(title):
         price_nzd = 0.0
     else:
-        # Remove AUD amounts, was/RRP, shipping costs, and spend thresholds before scanning item price
+        # Mask added gifts before scanning; a purchased gift card keeps its price.
         cleaned = _AUD_RE.sub(" ", title)
+        cleaned = _GIFT_BONUS_RE.sub(" ", cleaned)
         cleaned = _WAS_RE.sub(" ", cleaned)
         cleaned = _SHIPPING_COST_RE.sub(" ", cleaned)
         cleaned = _THRESHOLD_RE.sub(" ", cleaned)

@@ -57,6 +57,8 @@ a disciplined browser workflow.
 
 This repository is the single baseline: code, SKILL.md, SOURCES.md and
 docs/ACCEPTANCE.md change together in the same commit.
+Follow [local sync instructions](docs/LOCAL_SYNC.md) when updating an
+installed copy; never replace its private state with repository files.
 
 ## Automated sources (scripts)
 
@@ -68,9 +70,15 @@ PYTHONPATH=src python3 -m nz_savings deals --feed groceries
 PYTHONPATH=src python3 -m nz_savings deals --feed fuel
 PYTHONPATH=src python3 -m nz_savings watch add "airpods" --max-price 250
 PYTHONPATH=src python3 -m nz_savings landed --item 100 --shipping 10 --cashback-pct 10
-PYTHONPATH=src python3 -m nz_savings unit-price --price 9 --size 1kg
+PYTHONPATH=src python3 -m nz_savings unit-price --price 9 --qty 1kg
 PYTHONPATH=src python3 -m nz_savings fuel --csv ~/Downloads/weekly-table.csv
 ```
+
+The landed example leaves tax unknown and therefore withholds the total;
+cashback remains separate. `watch add` accepts a search phrase plus
+`--max-price`, or the existing `--name`, `--keywords`, `--target-price` flags.
+Evergreen checks compare the candidate price with distinct dates in the
+30 complete UTC days before today, before recording today's observation.
 
 - **Cheapies RSS** — personal, non-commercial use; the script reads
   merchant discussion links only, never `/goto/` redirects or

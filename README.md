@@ -61,13 +61,19 @@ PYTHONPATH=src python3 -m nz_savings digest
 PYTHONPATH=src python3 -m nz_savings deals --feed groceries --limit 10
 PYTHONPATH=src python3 -m nz_savings watch add "airpods" --max-price 250
 PYTHONPATH=src python3 -m nz_savings landed --item 100 --shipping 10 --cashback-pct 10
-PYTHONPATH=src python3 -m nz_savings unit-price --price 9 --size 1kg
+PYTHONPATH=src python3 -m nz_savings unit-price --price 9 --qty 1kg
 ```
 
 As a **Muse skill**, drop this folder into your custom skills
 directory and ask things like “查本周超市半价”, “搜某款数码史低” or
 “看宽带电费返现” — [SKILL.md](SKILL.md) teaches the agent the
 verification workflow.
+
+Keep an installed skill on the same commit using the
+[local sync instructions](docs/LOCAL_SYNC.md), which preserve private state.
+The landed example intentionally leaves tax unknown, so its total stays
+unknown and cashback is shown separately. Supply `--tax 0` only when the
+item price is confirmed to include all applicable tax.
 
 ## Design principles
 
@@ -77,7 +83,7 @@ verification workflow.
 3. **Private by default.** Watchlist, history and cache live in
    `~/.nz-savings/` on your machine. The repo contains code and
    synthetic fixtures only — never scraped data.
-   Wipe everything with `python3 -m nz_savings privacy delete-all`.
+   Wipe everything with `PYTHONPATH=src python3 -m nz_savings privacy delete-all`.
 4. **Polite by construction.** 6-hour cache, daily request caps,
    robots checks, honest User-Agent, circuit breaker on refusals.
 
@@ -99,7 +105,7 @@ flowchart LR
 Offline by construction — the test suite disables sockets:
 
 ```bash
-python3 -m unittest discover -s tests -v
+PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
 Live validation notes (sample sizes, extraction accuracy, known

@@ -4,6 +4,10 @@ Every source is classified before any code touches it.
 **Unknown permission = automated access off.** Robots.txt is a
 crawling signal, not a content licence; terms govern.
 
+The 2026-12-19 parser/history fixes retain this source boundary: Cheapies
+RSS only for automated deals, MBIE CSV manually downloaded and parsed
+locally. No merchant scraper, paid source, or refusal bypass was added.
+
 | Source | Mode | Terms / licence (checked 2026-12-13) | Frequency |
 |---|---|---|---|
 | Cheapies (ChoiceCheapies) RSS `cheapies.nz/deals/feed`, category & tag feeds | **Automated** | Terms: individual consumer use is **non-commercial**. Personal use only. Robots disallows `/search/` and `/goto/` — this project never requests them and never follows affiliate redirects. | Cached 6h, ≤12 req/day/source |

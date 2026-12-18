@@ -58,6 +58,8 @@ def _cmd_deals(args: argparse.Namespace) -> int:
     store = HistoryStore()
     for d in deals:
         item_key = (d.deal_url or d.title).strip().lower()
+        evergreen = d.price_nzd is not None and store.is_evergreen(item_key, price_nzd=d.price_nzd)
+        score_deal(d, is_evergreen=evergreen)
         if d.price_nzd is not None:
             store.record_observation(
                 item_key=item_key,
@@ -65,8 +67,6 @@ def _cmd_deals(args: argparse.Namespace) -> int:
                 price_nzd=d.price_nzd,
                 source=d.source,
             )
-        evergreen = store.is_evergreen(item_key)
-        score_deal(d, is_evergreen=evergreen)
     ranked = rank(deals, min_score=args.min_score)[: args.limit]
 
     if args.json:
@@ -123,9 +123,12 @@ def _cmd_unit_price(args: argparse.Namespace) -> int:
 def _cmd_watch(args: argparse.Namespace) -> int:
     store = HistoryStore()
     if args.watch_cmd == "add":
+        name = args.name or args.term
+        if not name:
+            raise ValueError("watch add requires a term or --name")
         entry = store.watch_add(
-            name=args.name,
-            keywords=args.keywords,
+            name=name,
+            keywords=args.keywords or [name],
             target_price_nzd=args.target_price,
             category=args.category,
         )
@@ -178,6 +181,8 @@ def build_digest(
             if dedup_key in seen_keys:
                 continue
             seen_keys.add(dedup_key)
+            evergreen = d.price_nzd is not None and active_store.is_evergreen(dedup_key, price_nzd=d.price_nzd)
+            score_deal(d, is_evergreen=evergreen)
             if d.price_nzd is not None:
                 active_store.record_observation(
                     item_key=dedup_key,
@@ -185,8 +190,6 @@ def build_digest(
                     price_nzd=d.price_nzd,
                     source=d.source,
                 )
-            evergreen = active_store.is_evergreen(dedup_key)
-            score_deal(d, is_evergreen=evergreen)
             merged.append(d)
 
     ranked = rank(merged, min_score=min_score)[:limit]
@@ -298,9 +301,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_watch = sub.add_parser("watch", help="Manage local watchlist")
     watch_sub = p_watch.add_subparsers(dest="watch_cmd", required=True)
     p_w_add = watch_sub.add_parser("add")
-    p_w_add.add_argument("--name", required=True)
-    p_w_add.add_argument("--keywords", nargs="+", required=True)
-    p_w_add.add_argument("--target-price", type=float, default=None)
+    watch_name = p_w_add.add_mutually_exclusive_group(required=True)
+    watch_name.add_argument("term", nargs="?", help="Watch name and default search phrase")
+    watch_name.add_argument("--name")
+    p_w_add.add_argument("--keywords", nargs="+", help="Search terms (default: watch name)")
+    p_w_add.add_argument("--target-price", "--max-price", dest="target_price", type=float, default=None)
     p_w_add.add_argument("--category", default=None)
     p_w_rm = watch_sub.add_parser("remove")
     p_w_rm.add_argument("--name", required=True)

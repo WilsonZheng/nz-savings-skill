@@ -88,30 +88,40 @@ class HistoryStore:
             "observations": int(row[1]),
         }
 
-    def same_price_days(self, item_key: str, days: int = 30) -> int:
-        """Count distinct UTC days with the same latest price within the last N days."""
+    def same_price_days(
+        self, item_key: str, days: int = 30, price_nzd: Optional[float] = None,
+    ) -> int:
+        """Count matching UTC dates in the N complete days before today.
+
+        Compare the candidate price when supplied, otherwise the latest prior
+        price. Today's observations never contribute, including repeat runs.
+        """
         if not self.db_path.exists():
             return 0
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        cutoff = (today - timedelta(days=days)).isoformat()
         with self._ensure_db() as conn:
             rows = conn.execute(
                 """
                 SELECT price_nzd, substr(observed_at, 1, 10) as day
                 FROM observations
-                WHERE item_key = ? AND observed_at >= ?
+                WHERE item_key = ? AND observed_at >= ? AND observed_at < ?
                 ORDER BY observed_at DESC
                 """,
-                (item_key.lower().strip(), cutoff),
+                (item_key.lower().strip(), cutoff, today.isoformat()),
             ).fetchall()
         if not rows:
             return 0
-        latest_price = round(float(rows[0][0]), 2)
+        latest_price = round(float(rows[0][0] if price_nzd is None else price_nzd), 2)
         matching_days = {day for price, day in rows if round(float(price), 2) == latest_price}
         return len(matching_days)
 
-    def is_evergreen(self, item_key: str, days: int = 30, threshold_days: int = 14) -> bool:
-        """Return True if item has been at the same price for >= 14 days in the last 30 days."""
-        return self.same_price_days(item_key, days=days) >= threshold_days
+    def is_evergreen(
+        self, item_key: str, days: int = 30, threshold_days: int = 14,
+        price_nzd: Optional[float] = None,
+    ) -> bool:
+        """Return whether the price matches >=14 of the 30 prior UTC dates."""
+        return self.same_price_days(item_key, days=days, price_nzd=price_nzd) >= threshold_days
 
     # --- Watchlist management ---
 

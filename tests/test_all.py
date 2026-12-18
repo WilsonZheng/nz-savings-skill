@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import shlex
 import socket
 import tempfile
 import unittest
@@ -13,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from nz_savings.cli import build_digest, main
+from nz_savings.cli import build_digest, build_parser, main
 from nz_savings.fetching import FetchError, PoliteFetcher
 from nz_savings.history import HistoryStore
 from nz_savings.models import Deal
@@ -361,7 +362,7 @@ class TestRound2Fixes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             store = HistoryStore(home_dir=Path(tmp))
             now = datetime.now(timezone.utc)
-            for i in range(14):
+            for i in range(1, 15):
                 store.record_observation(
                     item_key="https://www.cheapies.nz/node/777",
                     title="Evergreen Widget $19.99 (Was $40)",
@@ -396,6 +397,152 @@ class TestRound2Fixes(unittest.TestCase):
             mode_cache = stat.S_IMODE(os.stat(target / "cache").st_mode)
             self.assertEqual(mode_home, 0o700)
             self.assertEqual(mode_cache, 0o700)
+
+
+class TestPriceAndHistoryFixes(OfflineTestCase):
+    def test_garmin_gift_card_is_not_the_item_price(self) -> None:
+        result = parse_prices("Garmin Fenix 8 (+ $100 HN Gift Card) $1318 (RRP$2,199)")
+        self.assertEqual(result["price_nzd"], 1318.0)
+        self.assertEqual(result["was_price_nzd"], 2199.0)
+        self.assertEqual(result["discount_pct"], 40.1)
+        self.assertIsNone(result["shipping_nzd"])
+
+    def test_gift_and_bonus_variants(self) -> None:
+        for title in (
+            "Watch with $100 Gift Card $1318",
+            "Watch + NZ$100 HN gift voucher NZ$1,318",
+            "Watch includes a $100 Gift $1318",
+            "Watch bonus $100 $1318",
+            "Watch $1318 + $100 Gift Card",
+        ):
+            with self.subTest(title=title):
+                self.assertEqual(parse_prices(title)["price_nzd"], 1318.0)
+
+    def test_purchased_gift_card_keeps_its_price(self) -> None:
+        self.assertEqual(parse_prices("Buy $50 Gift Card Get $10 Bonus")["price_nzd"], 50.0)
+        self.assertEqual(parse_prices("$50 Gift Card")["price_nzd"], 50.0)
+
+    def test_cashback_and_pricebeat_prices_preserved(self) -> None:
+        for title, expected in (
+            ("Save $150 cashback on $999 laptop", 999.0),
+            ("Cashback $150 on laptop $999", 999.0),
+            ("Watch $1318 + $100 Cashback", 1318.0),
+            ("Watch $1186.20 after Pricebeat (Was $2199)", 1186.20),
+            ("Widget $19.99 (Was $40)", 19.99),
+        ):
+            with self.subTest(title=title):
+                self.assertEqual(parse_prices(title)["price_nzd"], expected)
+        landed = landed_price(1318, shipping=0, tax=0, cashback_pct=10)
+        self.assertEqual(landed["total_nzd"], 1318.0)
+        self.assertEqual(landed["cashback_nzd"], 131.8)
+
+    def test_prior_utc_date_window_and_distinct_days(self) -> None:
+        fixed_now = datetime(2026, 12, 19, 12, tzinfo=timezone.utc)
+
+        class FixedDateTime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return fixed_now
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = HistoryStore(Path(tmp))
+            for timestamp in (
+                "2026-11-18T23:59:59+00:00",  # outside the 30 prior dates
+                "2026-11-19T00:00:00+00:00",  # inclusive lower boundary
+                "2026-12-18T23:59:59+00:00",
+                "2026-12-18T12:00:00+00:00",  # same day counted once
+                "2026-12-19T00:00:00+00:00",  # today excluded
+                "2026-12-20T00:00:00+00:00",  # future excluded
+            ):
+                store.record_observation("key", "Item", 10, "test", timestamp)
+            with patch("nz_savings.history.datetime", FixedDateTime):
+                self.assertEqual(store.same_price_days("key", price_nzd=10), 2)
+                self.assertEqual(store.same_price_days("key", price_nzd=9), 0)
+
+    def _history_result(self, command, prior_days, candidate_price=20):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = HistoryStore(Path(tmp))
+            now = datetime.now(timezone.utc)
+            key = "https://www.cheapies.nz/node/777"
+            for offset in range(1, prior_days + 1):
+                store.record_observation(key, "Item", 20, "test", (now - timedelta(days=offset)).isoformat())
+            # Existing observations today must not turn 13 prior dates into 14.
+            if prior_days:
+                store.record_observation(key, "Item", candidate_price, "test", now.isoformat())
+            xml = f"""<rss><channel><item>
+            <title>Watch ${candidate_price} (Was $40)</title>
+            <link>{key}</link></item></channel></rss>"""
+            def fake_fetch(feed, fetcher=None):
+                return parse_cheapies_rss(xml) if feed == "deals" else []
+            results = []
+            with patch("nz_savings.cli.fetch_cheapies_feed", side_effect=fake_fetch), patch("nz_savings.cli.HistoryStore", return_value=store):
+                for _ in range(2):
+                    if command == "digest":
+                        deal = build_digest(store=store, min_score=0)["top_deals"][0]
+                        results.append((deal.score, deal.score_reasons))
+                    else:
+                        buf = io.StringIO()
+                        with patch("sys.stdout", buf):
+                            self.assertEqual(main(["deals", "--json", "--min-score", "0"]), 0)
+                        deal = json.loads(buf.getvalue())[0]
+                        results.append((deal["score"], deal["score_reasons"]))
+            self.assertEqual(store.observed_low(key)["observations"], prior_days + bool(prior_days) + 2)
+            return results
+
+    def test_first_appearance_and_repeated_runs_not_evergreen(self) -> None:
+        for command in ("deals", "digest"):
+            with self.subTest(command=command):
+                for _, reasons in self._history_result(command, 0):
+                    self.assertNotIn("evergreen", " ".join(reasons))
+
+    def test_thirteen_prior_days_plus_today_not_evergreen(self) -> None:
+        for command in ("deals", "digest"):
+            with self.subTest(command=command):
+                for _, reasons in self._history_result(command, 13):
+                    self.assertNotIn("evergreen", " ".join(reasons))
+
+    def test_fourteen_prior_days_still_demoted(self) -> None:
+        for command in ("deals", "digest"):
+            with self.subTest(command=command):
+                baseline = self._history_result(command, 13)[0][0]
+                for score, reasons in self._history_result(command, 14):
+                    self.assertIn("evergreen", " ".join(reasons))
+                    self.assertEqual(baseline - score, 25.0)
+
+    def test_new_price_not_demoted_by_previous_price(self) -> None:
+        for command in ("deals", "digest"):
+            with self.subTest(command=command):
+                for _, reasons in self._history_result(command, 14, candidate_price=15):
+                    self.assertNotIn("evergreen", " ".join(reasons))
+
+    def test_readme_and_skill_cli_examples_parse(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        for filename in ("README.md", "README.zh-CN.md", "SKILL.md"):
+            for line in (root / filename).read_text(encoding="utf-8").splitlines():
+                if line.startswith("PYTHONPATH=src python3 -m nz_savings "):
+                    with self.subTest(filename=filename, line=line):
+                        args = shlex.split(line, comments=True)[4:]
+                        build_parser().parse_args(args)
+
+    def test_documented_watch_and_landed_commands_execute(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"NZ_SAVINGS_HOME": tmp}):
+            buf = io.StringIO()
+            with patch("sys.stdout", buf):
+                self.assertEqual(main(["watch", "add", "airpods", "--max-price", "250"]), 0)
+            entry = json.loads(buf.getvalue())
+            self.assertEqual(entry["keywords"], ["airpods"])
+            self.assertEqual(entry["target_price_nzd"], 250.0)
+            buf = io.StringIO()
+            with patch("sys.stdout", buf):
+                self.assertEqual(main(["watch", "add", "--name", "legacy", "--keywords", "earbuds", "--target-price", "200"]), 0)
+            self.assertEqual(json.loads(buf.getvalue())["target_price_nzd"], 200.0)
+            buf = io.StringIO()
+            with patch("sys.stdout", buf):
+                self.assertEqual(main(["landed", "--item", "100", "--shipping", "10", "--cashback-pct", "10", "--json"]), 0)
+            result = json.loads(buf.getvalue())
+            self.assertIsNone(result["total_nzd"])
+            self.assertEqual(result["note"], "Total unknown: missing tax")
+            self.assertEqual(result["cashback_nzd"], 10.0)
 
 
 class TestReviewRules20261219(OfflineTestCase):

@@ -64,3 +64,32 @@ fight the WAF: `fuel --csv` parses a browser-downloaded
   single-baseline merge of the local and GitHub implementations
   (GitHub scoring gates + local Chinese digest/footer), and
   history-review expiry filtering. Offline tests: 34 passing.
+
+## Parser/history follow-up (2026-12-19)
+
+- Synthetic regressions cover an added gift card preceding the item
+  price, a purchased gift card plus bonus, cashback, pricebeat and the
+  "Widget" / "get" word-boundary counterexample.
+- Both deals and digest check the candidate price before recording it.
+  Tests cover first appearance, repeated same-day runs, 13 prior dates
+  plus today, 14 prior dates with the full 25-point penalty, a new lower
+  price, distinct-day counting and both ends of the 30-prior-UTC-date
+  window. Today and future timestamps are excluded.
+- Offline suite: 45 passing; source-tree compilation passes. Documented
+  README (both languages) and SKILL.md CLI examples parse; watch shorthand,
+  legacy watch flags and landed calculations execute against isolated state.
+- A fresh isolated live digest read only the three existing Cheapies RSS
+  feeds: 6 Top entries, no feed warnings, no merchant-page verification.
+  The reported smartwatch lead was present and its added gift-card value
+  was excluded from the item price. Fuel was honestly absent without a
+  manually supplied CSV. Runtime output and cache remain outside the repo.
+- Official latest stable action releases checked on 2026-12-19:
+  [checkout v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1),
+  [setup-python v7.1.0](https://github.com/actions/setup-python/releases/tag/v7.1.0),
+  [gitleaks-action v3.0.0](https://github.com/gitleaks/gitleaks-action/releases/tag/v3.0.0).
+  CI now uses majors v7/v7/v3. All three action manifests declare Node 24;
+  Python 3.10/3.12 and the personal-account secret scan remain the checks.
+- [Local sync instructions](LOCAL_SYNC.md) copy the reported Git commit
+  while preserving watchlists, observation history, cache and manual CSVs.
+  The installed destination must be selected explicitly; it is not inferred
+  from a private runtime directory.

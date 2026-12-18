@@ -2,6 +2,16 @@
 
 ## Unreleased — 2026-12-19
 
+- Exclude added gift-card/bonus values from item prices while retaining
+  purchased gift-card prices, cashback separation and pricebeat prices.
+  Require word boundaries so "Widget" does not match "get".
+- Judge evergreen status before recording in both deals and digest,
+  using the candidate price across the 30 complete UTC days before today.
+- Support the documented watch phrase / `--max-price` shorthand alongside
+  the existing flags; fix source-tree PYTHONPATH and unit-price examples.
+- Upgrade CI to checkout v7, setup-python v7 and gitleaks-action v3
+  (Node 24), verified against official latest stable releases.
+- Add private-state-preserving local skill sync instructions.
 - Observation-review rules: deadline provenance (unknown stays
   unknown, order/booking/use semantics), daily board recheck against
   expired flags, verification-level labels, condition details

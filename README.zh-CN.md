@@ -47,7 +47,7 @@ PYTHONPATH=src python3 -m nz_savings digest
 PYTHONPATH=src python3 -m nz_savings deals --feed groceries --limit 10
 PYTHONPATH=src python3 -m nz_savings watch add "airpods" --max-price 250
 PYTHONPATH=src python3 -m nz_savings landed --item 100 --shipping 10 --cashback-pct 10
-PYTHONPATH=src python3 -m nz_savings unit-price --price 9 --size 1kg
+PYTHONPATH=src python3 -m nz_savings unit-price --price 9 --qty 1kg
 ```
 
 作为 **Muse skill** 使用：把本目录放进自定义 skills 目录，
@@ -60,7 +60,7 @@ PYTHONPATH=src python3 -m nz_savings unit-price --price 9 --size 1kg
 2. **没好价的日报也是好日报。** 不拿 10% 促销凑数。
 3. **隐私默认本机。** 关注清单、历史、缓存都在 `~/.nz-savings/`，
    repo 里只有代码和合成测试数据。一键清除：
-   `python3 -m nz_savings privacy delete-all`。
+   `PYTHONPATH=src python3 -m nz_savings privacy delete-all`。
 4. **礼貌抓取是结构性的。** 6 小时缓存、每日请求上限、robots
    检查、真实 User-Agent、被拒自动熔断。
 
@@ -69,7 +69,7 @@ PYTHONPATH=src python3 -m nz_savings unit-price --price 9 --size 1kg
 测试完全离线（禁用 socket）：
 
 ```bash
-python3 -m unittest discover -s tests -v
+PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
 真实数据验收的样本量、提取准确率和已知局限，诚实记录在
