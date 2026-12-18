@@ -17,9 +17,22 @@ from nz_savings.cli import build_digest, main
 from nz_savings.fetching import FetchError, PoliteFetcher
 from nz_savings.history import HistoryStore
 from nz_savings.models import Deal
-from nz_savings.pricing import detect_conditions, landed_price, parse_prices, unit_price
-from nz_savings.scoring import classify_category, rank, score_deal
-from nz_savings.sources import parse_cheapies_rss, parse_mbie_csv
+from nz_savings.pricing import (
+    detect_conditions,
+    detect_expiry_kind,
+    extract_condition_details,
+    landed_price,
+    parse_prices,
+    unit_price,
+)
+from nz_savings.scoring import (
+    classify_category,
+    filter_history_review,
+    rank,
+    refresh_board,
+    score_deal,
+)
+from nz_savings.sources import mbie_fuel_status, parse_cheapies_rss, parse_mbie_csv
 
 
 def _block_socket(*args, **kwargs):
@@ -383,6 +396,89 @@ class TestRound2Fixes(unittest.TestCase):
             mode_cache = stat.S_IMODE(os.stat(target / "cache").st_mode)
             self.assertEqual(mode_home, 0o700)
             self.assertEqual(mode_cache, 0o700)
+
+
+class TestReviewRules20261219(OfflineTestCase):
+    """Rules adopted from the 2026-12-19 observation review."""
+
+    def test_expiry_never_inferred_and_labelled_unknown(self) -> None:
+        xml = """<rss><channel><item><title>Widget $10 (50% off)</title>
+        <link>https://www.cheapies.nz/node/1</link>
+        <pubDate>Fri, 18 Dec 2026 00:00:00 GMT</pubDate>
+        <description>Great deal, ends soon!</description></item></channel></rss>"""
+        deal = parse_cheapies_rss(xml)[0]
+        self.assertIsNone(deal.expires_at)
+        self.assertIsNone(deal.expires_source)
+        self.assertIn("截止日未知", deal.expiry_label)
+        self.assertEqual(deal.verification_level, "feed_only")
+
+    def test_expiry_provenance_and_kind_from_feed(self) -> None:
+        xml = """<rss xmlns:ozb="https://www.cheapies.nz"><channel><item>
+        <title>Free check with code FREECHECK</title>
+        <link>https://www.cheapies.nz/node/2</link>
+        <description>Book by Friday at 9 participating workshops. Points valid for 14 days. Limit 1 per customer.</description>
+        <ozb:meta votes-pos="10" votes-neg="0" expiry="2027-01-01T00:00:00Z" expired="0"/>
+        </item></channel></rss>"""
+        deal = parse_cheapies_rss(xml)[0]
+        self.assertEqual(deal.expires_source, "feed")
+        self.assertEqual(deal.expiry_kind, "booking")
+        self.assertIn("预约截止", deal.expiry_label)
+        self.assertEqual(deal.promo_code, "FREECHECK")
+        self.assertIn("participating", deal.participating_locations or "")
+        self.assertIn("14 days", deal.benefit_validity or "")
+        self.assertIn("per customer", deal.per_customer_limit or "")
+        self.assertEqual(deal.verification_level, "code_unverified")
+
+    def test_app_only_login_required_conditions_and_penalties(self) -> None:
+        conds = detect_conditions("App only deal, log in required to see price")
+        self.assertIn("app_only", conds)
+        self.assertIn("login_required", conds)
+        base = Deal(title="Widget", source="t", price_nzd=10.0, discount_pct=50.0)
+        gated = Deal(
+            title="Widget", source="t", price_nzd=10.0, discount_pct=50.0,
+            conditions=["app_only", "login_required"],
+        )
+        self.assertEqual(score_deal(base).score - score_deal(gated).score, 12.0)
+
+    def test_refresh_board_drops_newly_expired(self) -> None:
+        boarded = Deal(title="A", source="t", deal_url="https://www.cheapies.nz/node/3", price_nzd=5.0)
+        fresh = Deal(title="A", source="t", deal_url="https://www.cheapies.nz/node/3", expired=True)
+        self.assertEqual(refresh_board([boarded], [fresh]), [])
+        # Merchant still lists it: kept, but flagged expired/status-unknown.
+        boarded2 = Deal(
+            title="A", source="t", deal_url="https://www.cheapies.nz/node/3",
+            price_nzd=5.0, merchant_still_listed=True,
+        )
+        kept = refresh_board([boarded2], [fresh])
+        self.assertEqual(len(kept), 1)
+        self.assertTrue(kept[0].is_expired)
+
+    def test_history_review_filters_expired_and_undated(self) -> None:
+        live = Deal(title="live", source="t", expires_at="2999-01-01T00:00:00+00:00")
+        expired = Deal(title="old", source="t", expired=True)
+        undated = Deal(title="undated", source="t")
+        reverified = Deal(title="reverified", source="t", reverified_live=True)
+        kept, filtered = filter_history_review([live, expired, undated, reverified])
+        self.assertEqual([d.title for d in kept], ["live", "reverified"])
+        self.assertEqual(filtered, 2)
+
+    def test_mbie_status_absent_and_stale(self) -> None:
+        self.assertIn("缺席", mbie_fuel_status(None))
+        stale = {"week_ending": "2026-12-04", "fuels": []}
+        self.assertIn("上次数据截至 2026-12-04", mbie_fuel_status(stale, today="2026-12-19"))
+        fresh = {"week_ending": "2026-12-16", "fuels": []}
+        self.assertIn("2026-12-16", mbie_fuel_status(fresh, today="2026-12-19"))
+
+    def test_no_automated_mbie_fetch_path(self) -> None:
+        import nz_savings.sources as sources
+
+        self.assertFalse(hasattr(sources, "fetch_mbie_fuel"))
+        self.assertFalse(hasattr(sources, "find_mbie_csv_url"))
+
+    def test_expiry_kind_and_details_unknown_stay_none(self) -> None:
+        self.assertIsNone(detect_expiry_kind("sale ends soon"))
+        details = extract_condition_details("plain deal, no conditions stated")
+        self.assertTrue(all(v is None for v in details.values()))
 
 
 if __name__ == "__main__":

@@ -30,6 +30,8 @@ CONDITION_PENALTIES: dict[str, int] = {
     "in_store_only": 6,
     "limited_stock": 4,
     "code_required": 2,
+    "app_only": 6,
+    "login_required": 6,
 }
 
 # Ordered intentionally: telecom & travel BEFORE electronics so eSIM/mobile plans stay in telecom/travel.
@@ -169,3 +171,52 @@ def rank(deals: list[Deal], min_score: float = 45.0) -> list[Deal]:
             scored.append(d)
     scored.sort(key=lambda d: d.score or 0.0, reverse=True)
     return scored
+
+
+def refresh_board(previous: list[Deal], fresh: list[Deal]) -> list[Deal]:
+    """Daily recheck of boarded deals against the fresh feed (rule 2).
+
+    A boarded deal whose fresh feed entry is marked expired (or whose
+    expiry has passed) is dropped immediately instead of waiting for
+    natural turnover. Exception: if the merchant page was rechecked and
+    still lists the price, the deal is kept but relabelled via
+    merchant_still_listed so output must flag it as status-unknown.
+    Rechecking reads only the public RSS feed; a blocked source means
+    "not rechecked", never a bypass.
+    """
+    fresh_by_key = {(d.deal_url or d.title).strip().lower(): d for d in fresh}
+    kept: list[Deal] = []
+    for deal in previous:
+        key = (deal.deal_url or deal.title).strip().lower()
+        current = fresh_by_key.get(key)
+        if current is not None and current.is_expired and not deal.is_expired:
+            if deal.merchant_still_listed:
+                deal.expired = True
+                deal.verification_level = "feed_only"
+                kept.append(deal)
+            # else: dropped from the board today
+            continue
+        if deal.is_expired and not deal.merchant_still_listed:
+            continue
+        kept.append(deal)
+    return kept
+
+
+def filter_history_review(deals: list[Deal]) -> tuple[list[Deal], int]:
+    """Filter stock/history items before any retrospective output (rule 7).
+
+    Expired or past-expiry items are removed; items with no expiry date
+    and no expired flag stay out unless reverified_live is set (original
+    post rechecked and still valid). Returns (kept, filtered_count) so
+    callers must state how many were filtered.
+    """
+    kept: list[Deal] = []
+    filtered = 0
+    for deal in deals:
+        if deal.is_expired:
+            filtered += 1
+        elif not deal.expires_at and not deal.reverified_live:
+            filtered += 1
+        else:
+            kept.append(deal)
+    return kept, filtered

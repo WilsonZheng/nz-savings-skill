@@ -1,4 +1,5 @@
-# Code of Conduct
+# Code of conduct
 
-Be respectful, constructive, and considerate in all issues, pull requests, and discussions.
-Harassment, discrimination, or abuse of any kind is not tolerated.
+Be kind, be specific, assume good faith. Harassment, spam and
+deal-posting for commercial gain are not welcome. Maintainers may
+remove content or contributors that break these norms.

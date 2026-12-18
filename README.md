@@ -1,84 +1,126 @@
 <div align="center">
 
-# NZ Savings Skill
+# 🐼 省钱 Skill · NZ Savings Skill
 
-**Free, compliance-first New Zealand deal radar & price toolkit.**
+**A free, compliance-first money-saving skill for Aotearoa New Zealand.**
+**全免费、合规优先的新西兰日常省钱比价 Skill。**
+
+Daily deal radar · landed-price maths · unit-price comparison · watchlist · fuel trends
+每日神价雷达 · 落地价计算 · 单位价比价 · 关注清单 · 油价趋势
 
 [![CI](https://github.com/WilsonZheng/nz-savings-skill/actions/workflows/ci.yml/badge.svg)](https://github.com/WilsonZheng/nz-savings-skill/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
-[![No Paid APIs](https://img.shields.io/badge/APIs-No%20Paid%20APIs-brightgreen.svg)](#design-principles)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](pyproject.toml)
+[![No paid APIs](https://img.shields.io/badge/Paid%20APIs-none-brightgreen.svg)](SOURCES.md)
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+[中文说明](README.zh-CN.md) · [Skill guide](SKILL.md) · [Sources & compliance](SOURCES.md) · [Acceptance notes](docs/ACCEPTANCE.md)
 
 </div>
 
-## Why
+---
 
-New Zealand shoppers and AI assistants often lack a clean, zero-cost way to track local deals without brittle scrapers or paid APIs. **NZ Savings Skill** uses only official RSS feeds (Cheapies.nz) and manual open-data CSVs (MBIE Fuel), enforces strict politeness and circuit-breaking, and scores deals transparently.
+## Why this exists
 
-## Features
+Most "deal" tools either charge for API access, scrape sites that
+never agreed to it, or shout about fake half-price theatre. This
+project takes the opposite bet:
 
-| Feature | Command | Description |
-| :--- | :--- | :--- |
-| Deal Radar | `nz-savings deals` | Fetch, parse, score, and rank Cheapies.nz RSS feeds |
-| Daily Digest | `nz-savings digest` | Merge `deals`, `groceries`, `fuel`, deduplicate, match watchlist |
-| Fuel Monitor | `nz-savings fuel --csv` | Parse manually downloaded MBIE CC BY 4.0 NZ fuel CSVs |
-| Landed Cost | `nz-savings landed` | `item + shipping + tax - promo` (cashback listed separately) |
-| Unit Price | `nz-savings unit-price` | Normalize `500g`, `1kg`, `750ml`, `2L`, `6 pack` to `$/100g`, `$/100ml`, `$/each` |
-| Watchlist | `nz-savings watch` | Local keyword & target-price watchlist in `~/.nz-savings` |
-| Privacy | `nz-savings privacy delete-all` | Wipe all local SQLite observations, cache, and watchlist |
+- **All free.** No paid APIs, no keys, no subscriptions. Python
+  standard library only.
+- **Compliance-first.** Every data source is classified in
+  [SOURCES.md](SOURCES.md) before code touches it. Unknown permission
+  means automation stays off. A 403/CAPTCHA disables a source — we
+  never route around a refusal.
+- **Honest maths.** Cashback is never subtracted from the price you
+  pay today. Unknown shipping means the total is withheld, not
+  invented. "All-time low" is banned until 90 days of observations
+  exist.
+- **Built for NZ.** NZD everywhere, Auckland-first, category-aware
+  thresholds — a 30% unit-price drop on groceries is a real deal;
+  50% off an inflated RRP is not.
 
-## Quick Start
+## What it does
+
+| Capability | How |
+|---|---|
+| 🔥 Daily deal digest | Cheapies RSS scored by category threshold, community votes, expiry and conditions (member-only / min-spend / targeted offers are penalised, expired deals excluded) |
+| 🧮 Landed price | Item + shipping + tax − promo, with contingent cashback reported separately |
+| ⚖️ Unit price | Normalises $/100g, $/100ml, $/each so pack sizes compare fairly |
+| 🎯 Watchlist | Local-only terms + max price; digest flags matches |
+| 📉 Price history | Local SQLite observations; evergreen-promo detection (same price ≥14 of last 30 days) |
+| ⛽ Fuel trend | MBIE weekly national averages (CC BY 4.0 NZ), parsed from a manually downloaded CSV |
+| 🛒 Browser workflows | SKILL.md playbooks for PriceSpy/PriceMe/retailers, supermarket baskets, power/broadband, dining and flights — manual verification, no scrapers |
+
+## Quick start
 
 ```bash
 git clone https://github.com/WilsonZheng/nz-savings-skill.git
 cd nz-savings-skill
 
-# Run CLI directly
-PYTHONPATH=src python3 -m nz_savings deals --feed deals --min-score 45 --limit 10
-PYTHONPATH=src python3 -m nz_savings digest --min-score 45 --limit 10
-PYTHONPATH=src python3 -m nz_savings unit-price --price 5 --qty 500g
+PYTHONPATH=src python3 -m nz_savings digest
+PYTHONPATH=src python3 -m nz_savings deals --feed groceries --limit 10
+PYTHONPATH=src python3 -m nz_savings watch add "airpods" --max-price 250
+PYTHONPATH=src python3 -m nz_savings landed --item 100 --shipping 10 --cashback-pct 10
+PYTHONPATH=src python3 -m nz_savings unit-price --price 9 --size 1kg
 ```
 
-## Design Principles
+As a **Muse skill**, drop this folder into your custom skills
+directory and ask things like “查本周超市半价”, “搜某款数码史低” or
+“看宽带电费返现” — [SKILL.md](SKILL.md) teaches the agent the
+verification workflow.
 
-1. **Compliance-First**: HTTPS-only, `robots.txt` checked, 6h cache, 12 requests/source/day cap, instant circuit-breaker on 403/429/CAPTCHA.
-2. **No Scraping**: Never scrapes Grocer, Gaspy, PriceSpy, or `/goto/` redirects.
-3. **Honest Unknowns**: Missing fields stay `None` (never inferred as `0`); `observed_low` is strictly `"lowest observed in last N days"`.
-4. **Local-Only State**: All SQLite observations, cache, and `watchlist.json` live in `~/.nz-savings` (or `$NZ_SAVINGS_HOME`).
+## Design principles
+
+1. **Search snippets are leads, not prices.** Verify on the merchant
+   page before recommending anything.
+2. **An empty digest is a valid digest.** No padding with 10%-off noise.
+3. **Private by default.** Watchlist, history and cache live in
+   `~/.nz-savings/` on your machine. The repo contains code and
+   synthetic fixtures only — never scraped data.
+   Wipe everything with `python3 -m nz_savings privacy delete-all`.
+4. **Polite by construction.** 6-hour cache, daily request caps,
+   robots checks, honest User-Agent, circuit breaker on refusals.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  RSS["Cheapies.nz RSS (5 feeds)"] --> Fetcher["PoliteFetcher (6h cache, 12/day, robots.txt)"]
-  CSV["Manual MBIE Fuel CSV"] --> Sources["sources.py"]
-  Fetcher --> Sources
-  Sources --> Pricing["pricing.py (NZD, conditions, unit/landed)"]
-  Pricing --> Scoring["scoring.py (category thresholds, penalties)"]
-  Scoring --> History["history.py (SQLite + watchlist.json)"]
-  History --> CLI["cli.py (deals, digest, fuel, watch, privacy)"]
+    A[Cheapies RSS<br/>personal use] --> F[Polite fetcher<br/>cache · caps · robots · breaker]
+    B[MBIE weekly CSV<br/>CC BY 4.0 · manual download] --> F
+    F --> S[Scoring<br/>category thresholds · votes<br/>conditions · evergreen check]
+    S --> D[Private daily digest]
+    S --> H[(Local history<br/>SQLite, never leaves machine)]
+    W[Watchlist] --> D
+    M[Manual browser checks<br/>PriceSpy · retailers · supermarkets] --> L[Landed price<br/>cashback separate]
 ```
 
 ## Testing
 
+Offline by construction — the test suite disables sockets:
+
 ```bash
-python3 -m compileall -q src tests
-PYTHONPATH=src python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s tests -v
 ```
+
+Live validation notes (sample sizes, extraction accuracy, known
+limits) are recorded honestly in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
 
 ## Roadmap
 
-- [x] v0.1.0: Cheapies RSS, MBIE manual CSV, PoliteFetcher, scoring, SQLite history, CLI
-- [ ] v0.2.0: Extended unit-price pack parsing & optional Markdown/JSON export templates
+- [ ] One-week live observation log with false-positive tracking
+- [ ] Stats NZ food-price benchmark as a "is this actually cheap?" reference
+- [ ] Optional Grocer/Gaspy automation **if** written permission is obtained
+- [ ] More category feeds and Auckland-specific filters
 
 ## Disclaimer
 
-For personal, non-commercial use only. Prices and availability change rapidly; always verify on the merchant's site before purchasing.
+Prices change fast and community deal posts can be wrong — always
+verify on the merchant page before buying. This is a personal-use
+tool, not financial advice. Third-party content belongs to its
+owners; see [SOURCES.md](SOURCES.md). Commercial use of third-party
+sources is your own responsibility.
 
 ## License
 
-[MIT](LICENSE) © 2026 WilsonZheng
-
-The MIT license applies only to the code; data copyrights belong to their respective sources, and this project does not distribute data.
+[MIT](LICENSE) for this project's code. Data remains under its
+owners' terms (MBIE data: CC BY 4.0 NZ with attribution).

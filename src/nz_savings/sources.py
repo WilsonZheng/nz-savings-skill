@@ -14,7 +14,12 @@ from urllib.parse import urlparse
 
 from nz_savings.fetching import PoliteFetcher
 from nz_savings.models import Deal
-from nz_savings.pricing import detect_conditions, parse_prices
+from nz_savings.pricing import (
+    detect_conditions,
+    detect_expiry_kind,
+    extract_condition_details,
+    parse_prices,
+)
 
 CHEAPIES_FEEDS: dict[str, str] = {
     "deals": "https://www.cheapies.nz/deals/feed",
@@ -137,6 +142,14 @@ def parse_cheapies_rss(xml_text: str, source_name: str = "cheapies:deals") -> li
 
         prices = parse_prices(title)
         conditions = detect_conditions(f"{title} {desc}")
+        details = extract_condition_details(f"{title} {desc}")
+        # Rule 1: expiry only from the feed expiry attribute here; the
+        # parser never infers a deadline from publish date or promo text.
+        expires_source = "feed" if expires_at else None
+        expiry_kind = detect_expiry_kind(f"{title} {desc}") if expires_at else None
+        # Rule 3: RSS-only deals are feed-verified; a required code means
+        # the checkout price is unverified until manually checked.
+        verification_level = "code_unverified" if "code_required" in conditions else "feed_only"
 
         deals.append(
             Deal(
@@ -157,6 +170,13 @@ def parse_cheapies_rss(xml_text: str, source_name: str = "cheapies:deals") -> li
                 expires_at=expires_at,
                 expired=expired_flag,
                 conditions=conditions,
+                expires_source=expires_source,
+                expiry_kind=expiry_kind,
+                verification_level=verification_level,
+                promo_code=details["promo_code"],
+                participating_locations=details["participating_locations"],
+                benefit_validity=details["benefit_validity"],
+                per_customer_limit=details["per_customer_limit"],
                 checked_at=now_iso,
                 confidence="rss",
             )
@@ -256,3 +276,29 @@ def parse_mbie_csv(csv_source: str) -> dict[str, Any]:
         "week_ending": week_ending,
         "fuels": fuels,
     }
+
+
+def mbie_fuel_status(fuel_data: Optional[dict[str, Any]], today: Optional[str] = None) -> str:
+    """Fuel-section status line (rule 5): manual CSV only, honest absence.
+
+    No CSV -> state the data is absent. A CSV whose week_ending is more
+    than 14 days old -> state the last data week instead of presenting
+    stale numbers as current. There is deliberately no code path that
+    fetches MBIE or data.govt.nz automatically.
+    """
+    if not fuel_data:
+        return "油价数据缺席 (fuel data absent: no manual MBIE CSV provided; download weekly-table.csv in a browser and pass --fuel-csv)"
+    week = str(fuel_data.get("week_ending") or "")
+    try:
+        week_dt = datetime.fromisoformat(week[:10]).date()
+        today_dt = (
+            datetime.fromisoformat(today[:10]).date()
+            if today
+            else datetime.now(timezone.utc).date()
+        )
+    except ValueError:
+        return f"MBIE 数据周次未知 (week unknown: {week!r}); treat as trend only"
+    age_days = (today_dt - week_dt).days
+    if age_days > 14:
+        return f"油价数据缺席 (上次数据截至 {week} 周, {age_days} 天前; download a fresh weekly-table.csv manually)"
+    return f"MBIE week ending {week}"

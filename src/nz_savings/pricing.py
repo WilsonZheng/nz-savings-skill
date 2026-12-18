@@ -145,7 +145,21 @@ _CONDITION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         "code_required",
         re.compile(
-            r"(?:\bcode\s*[:\-]|\buse\s*code\b|\bpromo\s*code\b|\bcoupon\s*code\b|\bvoucher\s*code\b|优惠码|折扣码)",
+            r"(?:\bcode\s*[:\-]|\buse\s*code\b|\bwith\s+code\s+[A-Z0-9]|\bpromo\s*code\b|\bcoupon\s*code\b|\bvoucher\s*code\b|优惠码|折扣码)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "app_only",
+        re.compile(
+            r"(?:\bapp[\s\-]?only\b|\bin[\s\-]?app\s+only\b|\bonly\s+(?:in|via|through)\s+(?:the\s+)?app\b|仅限\s*app|app\s*专享|只能在\s*app)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "login_required",
+        re.compile(
+            r"(?:\blog[\s\-]?in\s+(?:required|to\s+(?:see|view|buy|redeem))\b|\bmust\s+(?:be\s+)?log(?:ged)?[\s\-]?in\b|\baccount\s+required\b|需登录|登录后(?:可见|购买|领取))",
             re.IGNORECASE,
         ),
     ),
@@ -259,3 +273,73 @@ def unit_price(price: float, quantity_str: str) -> dict[str, Any]:
         "unit_price_nzd": round(per_unit, 2),
         "unit": norm_unit,
     }
+
+
+_PROMO_CODE_RE = re.compile(
+    r"(?:use\s+code|promo\s*code|coupon\s*code|voucher\s*code|code)\s*[:\-]?\s*([A-Z0-9][A-Z0-9\-]{2,19})\b"
+    r"|(?:优惠码|折扣码)\s*[:：]?\s*([A-Za-z0-9][A-Za-z0-9\-]{2,19})",
+    re.IGNORECASE,
+)
+_LOCATIONS_RE = re.compile(
+    r"((?:at\s+)?(?:\d+\s+)?(?:participating|selected)\s+(?:stores?|locations?|branches|dealers?|workshops?)"
+    r"|participating\s+stores?\s+only|selected\s+stores?\s+only|(?:\d+\s*个)?参与(?:门店|地点|商家))",
+    re.IGNORECASE,
+)
+_BENEFIT_VALIDITY_RE = re.compile(
+    r"((?:points?|credits?|voucher|bonus|reward)\s+(?:valid|expire[sd]?|expiring)\s+(?:for\s+)?\d+\s*(?:days?|weeks?|months?)"
+    r"|valid\s+for\s+\d+\s*(?:days?|weeks?|months?)\s+after\s+(?:issue|purchase|activation)"
+    r"|积分\s*\d+\s*天(?:内)?有效|权益\s*\d+\s*天有效)",
+    re.IGNORECASE,
+)
+_LIMIT_RE = re.compile(
+    r"((?:limit|max(?:imum)?)\s+(?:of\s+)?\d+\s*(?:per\s+(?:customer|person|household|order|account))?"
+    r"|\d+\s+per\s+(?:customer|person|household)|每(?:人|客户|户)限购\s*\d+|限购\s*\d+\s*(?:件|个)?)",
+    re.IGNORECASE,
+)
+_EXPIRY_KIND_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    ("booking", re.compile(r"(?:book(?:ing)?\s+by|reserve\s+by|预约截止|预订截止)", re.IGNORECASE)),
+    ("use", re.compile(r"(?:redeem\s+by|use\s+by|complete(?:d)?\s+by|valid\s+until|使用截止|完成截止|有效期至)", re.IGNORECASE)),
+    ("order", re.compile(r"(?:order\s+by|buy\s+by|ends?\s+(?:on|at)|下单截止|购买截止)", re.IGNORECASE)),
+]
+
+
+def detect_expiry_kind(text: str) -> Optional[str]:
+    """Deadline semantics from the original wording only (rule 1).
+
+    Returns "booking" / "use" / "order", or None when the text does not
+    say which kind of deadline it is. Never guessed.
+    """
+    if not text:
+        return None
+    for kind, pattern in _EXPIRY_KIND_PATTERNS:
+        if pattern.search(text):
+            return kind
+    return None
+
+
+def extract_condition_details(text: str) -> dict[str, Optional[str]]:
+    """Extract promo code / locations / benefit validity / limit (rule 4).
+
+    Every field is None unless the original text states it.
+    """
+    details: dict[str, Optional[str]] = {
+        "promo_code": None,
+        "participating_locations": None,
+        "benefit_validity": None,
+        "per_customer_limit": None,
+    }
+    if not text:
+        return details
+    m = _PROMO_CODE_RE.search(text)
+    if m:
+        details["promo_code"] = m.group(1) or m.group(2)
+    m = _LOCATIONS_RE.search(text)
+    if m:
+        details["participating_locations"] = m.group(1).strip()
+    m = _BENEFIT_VALIDITY_RE.search(text)
+    if m:
+        details["benefit_validity"] = m.group(1).strip()
+    m = _LIMIT_RE.search(text)
+    if m:
+        details["per_customer_limit"] = m.group(1).strip()
+    return details

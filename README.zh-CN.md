@@ -1,33 +1,41 @@
 <div align="center">
 
-# NZ Savings Skill
+# 🐼 省钱 Skill · NZ Savings Skill
 
-**免费、合规优先的新西兰本地折扣雷达与比价工具包。**
+**全免费、合规优先的新西兰日常省钱比价 Skill。**
 
-[![CI](https://github.com/WilsonZheng/nz-savings-skill/actions/workflows/ci.yml/badge.svg)](https://github.com/WilsonZheng/nz-savings-skill/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/downloads/)
-[![No Paid APIs](https://img.shields.io/badge/APIs-No%20Paid%20APIs-brightgreen.svg)](#设计原则)
+每日神价雷达 · 落地价计算 · 单位价比价 · 关注清单 · 油价趋势
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+[English](README.md) · [Skill 使用指南](SKILL.md) · [数据源与合规](SOURCES.md) · [验收记录](docs/ACCEPTANCE.md)
 
 </div>
 
-## 为什么做
+---
 
-新西兰消费者与 AI 助手常缺乏零成本、合规的本地折扣追踪工具。**NZ Savings Skill** 仅使用官方 RSS（Cheapies.nz）与手动下载的开放数据 CSV（MBIE 油价），内置礼貌抓取、熔断保护与透明评分。
+## 为什么做这个
 
-## 功能一览
+很多“优惠工具”要么收 API 费，要么抓人家没同意的网站，要么拿虚标
+原价的假半价刷屏。这个项目反着来：
 
-| 功能 | 命令 | 说明 |
-| :--- | :--- | :--- |
-| 折扣雷达 | `nz-savings deals` | 拉取、解析并按品类阈值评分 Cheapies.nz RSS |
-| 每日摘要 | `nz-savings digest` | 合并 `deals` + `groceries` + `fuel` 去重并匹配关注列表 |
-| 油价解析 | `nz-savings fuel --csv` | 解析手动下载的 MBIE（CC BY 4.0 NZ）周度油价 CSV |
-| 到手价计算 | `nz-savings landed` | `item + shipping + tax - promo`（返现单独列出不扣减） |
-| 单价换算 | `nz-savings unit-price` | 将 `500g`/`1kg`/`750ml`/`2L`/`6 pack` 归一化为 `$/100g`、`$/100ml`、`$/each` |
-| 关注列表 | `nz-savings watch` | 保存在 `~/.nz-savings` 的本地关键词与目标价监控 |
-| 隐私清理 | `nz-savings privacy delete-all` | 一键清除本地 SQLite 观测记录、缓存与关注列表 |
+- **全免费**：不买 API、不要 Key、不要订阅，Python 标准库搞定。
+- **合规优先**：每个数据源先在 [SOURCES.md](SOURCES.md) 里分类，
+  许可不明的默认不开自动化；遇到 403/CAPTCHA 就停用，绝不绕。
+- **算账诚实**：返现永远不从实付价里扣；运费未知就不报总价；
+  没有 90 天观测数据，禁用“史低”这个词。
+- **为新西兰而生**：全 NZD、奥克兰优先、分品类阈值——超市单位价
+  降 30% 是真好价，虚标 RRP 的五折不是。
+
+## 能干什么
+
+| 功能 | 方式 |
+|---|---|
+| 🔥 每日神价日报 | Cheapies RSS 按品类阈值、社区投票、到期、附加条件打分；会员价/凑单/定向优惠降权，过期直接排除 |
+| 🧮 落地价 | 商品价+运费+税费−立减，返现单独列为或有金额 |
+| ⚖️ 单位价 | $/100g、$/100ml、$/个 统一换算，规格不同也能比 |
+| 🎯 关注清单 | 只存本机，命中目标价在日报里提醒 |
+| 📉 价格历史 | 本机 SQLite；常态促销识别（30 天内 ≥14 天同价降权） |
+| ⛽ 油价趋势 | MBIE 官方周度全国均价（CC BY 4.0），手动下载 CSV 后解析 |
+| 🛒 浏览器流程 | SKILL.md 里有 PriceSpy/商家、超市整篮、电费宽带、吃喝机票的手动核查打法，不写爬虫 |
 
 ## 快速开始
 
@@ -35,49 +43,45 @@
 git clone https://github.com/WilsonZheng/nz-savings-skill.git
 cd nz-savings-skill
 
-PYTHONPATH=src python3 -m nz_savings deals --feed deals --min-score 45 --limit 10
-PYTHONPATH=src python3 -m nz_savings digest --min-score 45 --limit 10
-PYTHONPATH=src python3 -m nz_savings unit-price --price 5 --qty 500g
+PYTHONPATH=src python3 -m nz_savings digest
+PYTHONPATH=src python3 -m nz_savings deals --feed groceries --limit 10
+PYTHONPATH=src python3 -m nz_savings watch add "airpods" --max-price 250
+PYTHONPATH=src python3 -m nz_savings landed --item 100 --shipping 10 --cashback-pct 10
+PYTHONPATH=src python3 -m nz_savings unit-price --price 9 --size 1kg
 ```
 
-## 设计原则
+作为 **Muse skill** 使用：把本目录放进自定义 skills 目录，
+然后直接问“查本周超市半价”“搜某款数码史低”“看宽带电费返现”，
+[SKILL.md](SKILL.md) 会指导 agent 按核价流程走。
 
-1. **合规优先**：仅 HTTPS、检查 `robots.txt`、6 小时缓存、每源每日上限 12 次、遇到 403/429/CAPTCHA 立即熔断不重试。
-2. **绝不违规爬虫**：不爬 Grocer、Gaspy、PriceSpy，不跟踪 `/goto/` 跳转。
-3. **诚实标注未知**：未知字段保持 `None`（绝不推断为 `0`）；历史低价严格标注为 `"lowest observed in last N days"`。
-4. **纯本地状态**：所有 SQLite 观测、缓存与 `watchlist.json` 仅存 `~/.nz-savings`（或 `$NZ_SAVINGS_HOME`）。
+## 原则
 
-## 架构图
-
-```mermaid
-flowchart LR
-  RSS["Cheapies.nz RSS (5 个订阅源)"] --> Fetcher["PoliteFetcher (6h 缓存, 12次/日, robots.txt)"]
-  CSV["手动下载 MBIE 油价 CSV"] --> Sources["sources.py"]
-  Fetcher --> Sources
-  Sources --> Pricing["pricing.py (NZD 提取, 条件识别, 到手/单价)"]
-  Pricing --> Scoring["scoring.py (分品类阈值, 罚分规则)"]
-  Scoring --> History["history.py (SQLite + watchlist.json)"]
-  History --> CLI["cli.py (deals, digest, fuel, watch, privacy)"]
-```
+1. **搜索摘要只是线索，不是价格。** 推荐前必须打开商家页核价。
+2. **没好价的日报也是好日报。** 不拿 10% 促销凑数。
+3. **隐私默认本机。** 关注清单、历史、缓存都在 `~/.nz-savings/`，
+   repo 里只有代码和合成测试数据。一键清除：
+   `python3 -m nz_savings privacy delete-all`。
+4. **礼貌抓取是结构性的。** 6 小时缓存、每日请求上限、robots
+   检查、真实 User-Agent、被拒自动熔断。
 
 ## 测试
 
+测试完全离线（禁用 socket）：
+
 ```bash
-python3 -m compileall -q src tests
-PYTHONPATH=src python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s tests -v
 ```
 
-## 路线图
-
-- [x] v0.1.0：Cheapies RSS、MBIE 手动 CSV、PoliteFetcher、评分引擎、SQLite 历史、CLI
-- [ ] v0.2.0：扩展包装规格解析与更多导出模板
+真实数据验收的样本量、提取准确率和已知局限，诚实记录在
+[docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)。
 
 ## 免责声明
 
-本工具只支持个人非商业使用。商品价格与库存变化迅速，下单前请务必以商家页面为准。
+价格变得快，社区帖子也可能写错，下单前请打开商家页核价。
+本工具供个人使用，不构成财务建议。第三方内容归其权利人所有，
+见 [SOURCES.md](SOURCES.md)。
 
-## 开源协议
+## 许可证
 
-[MIT](LICENSE) © 2026 WilsonZheng
-
-MIT 许可证只管代码，数据版权归各个来源，本项目不分发数据。
+本项目代码 [MIT](LICENSE)。数据归各自权利人（MBIE 数据为
+CC BY 4.0 NZ，需注明出处）。

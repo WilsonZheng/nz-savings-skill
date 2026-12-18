@@ -1,17 +1,16 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "nz-savings-skill"
 version = "0.1.0"
-description = "Free, compliance-first New Zealand deal radar and savings toolkit"
+description = "Free, compliance-first money-saving and price-comparison skill for Aotearoa New Zealand"
 readme = "README.md"
-license = {text = "MIT"}
-requires-python = ">=3.9"
-authors = [
-  {name = "WilsonZheng", email = "13935413+WilsonZheng@users.noreply.github.com"}
-]
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "WilsonZheng" }]
+keywords = ["new-zealand", "auckland", "deals", "price-comparison", "muse", "skill"]
 dependencies = []
 
 [project.scripts]

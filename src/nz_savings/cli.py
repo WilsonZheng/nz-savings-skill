@@ -13,7 +13,13 @@ from nz_savings.history import HistoryStore
 from nz_savings.models import Deal
 from nz_savings.pricing import landed_price, unit_price
 from nz_savings.scoring import rank, score_deal
-from nz_savings.sources import CHEAPIES_FEEDS, fetch_cheapies_feed, parse_cheapies_rss, parse_mbie_csv
+from nz_savings.sources import (
+    CHEAPIES_FEEDS,
+    fetch_cheapies_feed,
+    mbie_fuel_status,
+    parse_cheapies_rss,
+    parse_mbie_csv,
+)
 
 
 def _format_deal_line(idx: int, deal: Deal) -> str:
@@ -22,7 +28,23 @@ def _format_deal_line(idx: int, deal: Deal) -> str:
         price_str += f" ({deal.discount_pct:.0f}% off)"
     cond_str = f" [{', '.join(deal.conditions)}]" if deal.conditions else ""
     url_str = deal.deal_url or ""
-    return f"{idx}. **[{deal.score:.1f}]** {deal.title} — {price_str}{cond_str} ({deal.category}) {url_str}".strip()
+    # Rules 1/3/4: deadline with provenance (or unknown), verification
+    # level, and stated conditions are always shown, never hidden.
+    extras = [deal.expiry_label, deal.verification_label]
+    if deal.promo_code:
+        extras.append(f"code: {deal.promo_code}")
+    if deal.participating_locations:
+        extras.append(deal.participating_locations)
+    if deal.benefit_validity:
+        extras.append(deal.benefit_validity)
+    if deal.per_customer_limit:
+        extras.append(deal.per_customer_limit)
+    if deal.is_expired and deal.merchant_still_listed:
+        # Rule 2: never present as a normal live deal.
+        price_note = f"商家页核查时仍显示 NZ${deal.price_nzd:.2f}" if deal.price_nzd is not None else "商家页核查时仍在架"
+        extras.append(f"原帖已标过期，{price_note}，活动状态未知，下单前再核对")
+    extra_str = " | ".join(extras)
+    return f"{idx}. **[{deal.score:.1f}]** {deal.title} — {price_str}{cond_str} ({deal.category}) [{extra_str}] {url_str}".strip()
 
 
 def _cmd_deals(args: argparse.Namespace) -> int:
@@ -212,13 +234,14 @@ def _cmd_digest(args: argparse.Namespace) -> int:
     lines.append("")
 
     lines.append("## Fuel")
-    if res["fuel"]:
+    lines.append(f"- {mbie_fuel_status(res["fuel"])}")
+    if res["fuel"] and "缺席" not in mbie_fuel_status(res["fuel"]):
         lines.append(f"Week ending {res['fuel']['week_ending']} — {res['fuel']['attribution']}")
         for row in res["fuel"]["fuels"]:
             chg = f" (4w: {row['change_4w_nzd']:+.3f})" if row["change_4w_nzd"] is not None else ""
             lines.append(f"- **{row['fuel']}**: NZ${row['price_nzd_per_l']:.3f}/L{chg}")
-    else:
-        lines.append("- Manual MBIE CSV not provided (`nz-savings fuel --csv <path>`).")
+    lines.append("")
+    lines.append("_价格为 feed 线索，下单前请打开商家页核价。返现与实付价分开计算。_")
 
     print("\n".join(lines))
     return 0
