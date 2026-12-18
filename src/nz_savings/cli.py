@@ -234,7 +234,7 @@ def _cmd_digest(args: argparse.Namespace) -> int:
     lines.append("")
 
     lines.append("## Fuel")
-    lines.append(f"- {mbie_fuel_status(res["fuel"])}")
+    lines.append(f"- {mbie_fuel_status(res['fuel'])}")
     if res["fuel"] and "缺席" not in mbie_fuel_status(res["fuel"]):
         lines.append(f"Week ending {res['fuel']['week_ending']} — {res['fuel']['attribution']}")
         for row in res["fuel"]["fuels"]:
